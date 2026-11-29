@@ -230,6 +230,43 @@ class TestPublicOfficialEndpoints:
         assert response.status_code == 201
         assert response.data["email"] == "jose.almeida@campinas.sp.gov.br"
 
+    def test_creates_public_official_with_cpf_and_address(self, api_client):
+        payload = {
+            "name": "José Roberto Almeida",
+            "cpf": "529.982.247-25",
+            "street": "Rua Barão de Jaguara",
+            "number": "1000",
+            "district": "Centro",
+            "city": "Campinas",
+            "state": "SP",
+            "postal_code": "13015-002",
+        }
+
+        response = api_client.post("/api/public-officials/", payload)
+
+        assert response.status_code == 201
+        assert response.data["cpf"] == "52998224725"
+        assert response.data["postal_code"] == "13015002"
+
+    def test_rejects_invalid_cpf(self, api_client):
+        payload = {"name": "José Roberto Almeida", "cpf": "529.982.247-24"}
+
+        response = api_client.post("/api/public-officials/", payload)
+
+        assert response.status_code == 400
+        assert response.data["cpf"] == ["CPF inválido: os dígitos verificadores não conferem."]
+
+    def test_rejects_duplicate_cpf(self, api_client, public_official):
+        public_official.cpf = "52998224725"
+        public_official.save()
+
+        response = api_client.post(
+            "/api/public-officials/", {"name": "José Roberto Almeida", "cpf": "529.982.247-25"}
+        )
+
+        assert response.status_code == 400
+        assert response.data["cpf"] == ["Já existe um agente público com este CPF."]
+
     def test_deletes_public_official_without_appointments(self, api_client, public_official):
         response = api_client.delete(f"/api/public-officials/{public_official.pk}/")
 
