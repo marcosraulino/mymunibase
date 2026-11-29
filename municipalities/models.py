@@ -8,6 +8,9 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
 
+from .documents import format_cnpj, format_postal_code, validate_cnpj, validate_postal_code
+from .fields import NormalizedCodeField
+
 ibge_code_validator = RegexValidator(
     regex=r"^\d{7}$",
     message="O código IBGE deve conter exatamente 7 dígitos numéricos.",
@@ -101,6 +104,39 @@ class TimeStampedModel(models.Model):
 
     class Meta:
         abstract = True
+
+
+class Address(models.Model):
+    """Abstract base model with the fields of a Brazilian address (all optional)."""
+
+    street = models.CharField(
+        "logradouro", max_length=150, blank=True, help_text="Ex.: Avenida Anchieta."
+    )
+    number = models.CharField(
+        "número", max_length=10, blank=True, help_text="Use S/N quando não houver número."
+    )
+    complement = models.CharField("complemento", max_length=100, blank=True)
+    district = models.CharField("bairro", max_length=100, blank=True)
+    postal_code = NormalizedCodeField(
+        "CEP",
+        max_length=8,
+        input_max_length=9,
+        blank=True,
+        validators=[validate_postal_code],
+        help_text="Pode ser digitado com ou sem hífen.",
+    )
+
+    class Meta:
+        abstract = True
+
+    @property
+    def formatted_postal_code(self):
+        return format_postal_code(self.postal_code)
+
+    def clean(self):
+        super().clean()
+        for field in ("street", "number", "complement", "district"):
+            setattr(self, field, normalize_spaces(getattr(self, field)))
 
 
 class Municipality(TimeStampedModel):
@@ -201,8 +237,11 @@ class Municipality(TimeStampedModel):
             )
 
 
-class PublicBody(TimeStampedModel):
-    """A public body (city hall, secretariat, etc.) belonging to a municipality."""
+class PublicBody(TimeStampedModel, Address):
+    """A public body (city hall, secretariat, etc.) belonging to a municipality.
+
+    The address fields refer to the headquarters. City and state come from the municipality.
+    """
 
     class Kind(models.TextChoices):
         CITY_HALL = "city_hall", "Prefeitura"
@@ -227,6 +266,30 @@ class PublicBody(TimeStampedModel):
         help_text="Opcional. Use letras maiúsculas sem espaços (ex.: SEMED).",
     )
     kind = models.CharField("tipo", max_length=20, choices=Kind.choices)
+    cnpj = NormalizedCodeField(
+        "CNPJ",
+        max_length=14,
+        input_max_length=18,
+        blank=True,
+        validators=[validate_cnpj],
+        error_messages={"unique": "Já existe um órgão com este CNPJ."},
+        help_text=(
+            "Opcional. Preencha apenas com o CNPJ próprio do órgão. "
+            "Pode ser digitado com ou sem pontuação."
+        ),
+    )
+    email = models.EmailField(
+        "e-mail institucional",
+        blank=True,
+        help_text="Opcional. Contato geral do órgão, que não muda com a troca de agentes.",
+    )
+    phone = models.CharField(
+        "telefone institucional",
+        max_length=15,
+        blank=True,
+        validators=[phone_validator],
+        help_text="Opcional. Formato: (99) 99999-9999 ou (99) 9999-9999.",
+    )
 
     class Meta:
         verbose_name = "órgão público"
@@ -244,15 +307,26 @@ class PublicBody(TimeStampedModel):
                 name="unique_public_body_acronym_per_municipality",
                 violation_error_message="Já existe um órgão com esta sigla neste município.",
             ),
+            models.UniqueConstraint(
+                fields=["cnpj"],
+                condition=~Q(cnpj=""),
+                name="unique_public_body_cnpj",
+                violation_error_message="Já existe um órgão com este CNPJ.",
+            ),
         ]
 
     def __str__(self):
         label = f"{self.name} ({self.acronym})" if self.acronym else self.name
         return f"{label} - {self.municipality}"
 
+    @property
+    def formatted_cnpj(self):
+        return format_cnpj(self.cnpj)
+
     def clean(self):
         super().clean()
         self.name = normalize_spaces(self.name)
+        self.email = self.email.lower()
         if not self.name or not self.municipality_id:
             return
 

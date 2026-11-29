@@ -18,11 +18,23 @@ class MunicipalityAdmin(admin.ModelAdmin):
 
 @admin.register(PublicBody)
 class PublicBodyAdmin(admin.ModelAdmin):
-    list_display = ["name", "acronym", "kind", "municipality"]
+    fieldsets = [
+        (None, {"fields": ["municipality", "name", "acronym", "kind", "cnpj"]}),
+        ("Contato institucional", {"fields": ["email", "phone"]}),
+        (
+            "Endereço da sede",
+            {"fields": ["street", "number", "complement", "district", "postal_code"]},
+        ),
+    ]
+    list_display = ["name", "acronym", "kind", "municipality", "cnpj_display"]
     list_filter = ["kind", "municipality__state"]
-    search_fields = ["name", "acronym", "municipality__name"]
+    search_fields = ["name", "acronym", "cnpj", "municipality__name"]
     autocomplete_fields = ["municipality"]
     list_select_related = ["municipality"]
+
+    @admin.display(description="CNPJ", ordering="cnpj")
+    def cnpj_display(self, public_body):
+        return public_body.formatted_cnpj
 
 
 @admin.register(Position)
