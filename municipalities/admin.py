@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Municipality, Position, PublicBody, PublicOfficial
+from .models import Appointment, Municipality, Position, PublicBody, PublicOfficial
 
 admin.site.site_header = "MyMuniBase"
 admin.site.site_title = "MyMuniBase"
@@ -31,10 +31,54 @@ class PositionAdmin(admin.ModelAdmin):
     search_fields = ["name"]
 
 
+class AppointmentInline(admin.TabularInline):
+    model = Appointment
+    fields = ["public_body", "position", "start_date", "end_date"]
+    autocomplete_fields = ["public_body", "position"]
+    extra = 0
+
+
 @admin.register(PublicOfficial)
 class PublicOfficialAdmin(admin.ModelAdmin):
-    list_display = ["name", "position", "public_body", "is_active"]
-    list_filter = ["is_active", "public_body__kind", "public_body__municipality__state"]
-    search_fields = ["name", "email", "public_body__name", "position__name"]
-    autocomplete_fields = ["public_body", "position"]
-    list_select_related = ["position", "public_body__municipality"]
+    list_display = ["name", "email", "phone"]
+    search_fields = ["name", "email"]
+    inlines = [AppointmentInline]
+
+
+class CurrentAppointmentFilter(admin.SimpleListFilter):
+    title = "situação"
+    parameter_name = "situacao"
+
+    def lookups(self, request, model_admin):
+        return [("current", "Em exercício"), ("ended", "Encerrada")]
+
+    def queryset(self, request, queryset):
+        if self.value() == "current":
+            return queryset.filter(end_date__isnull=True)
+        if self.value() == "ended":
+            return queryset.filter(end_date__isnull=False)
+        return queryset
+
+
+@admin.register(Appointment)
+class AppointmentAdmin(admin.ModelAdmin):
+    list_display = [
+        "public_official",
+        "position",
+        "public_body",
+        "start_date",
+        "end_date",
+        "current",
+    ]
+    list_filter = [
+        CurrentAppointmentFilter,
+        "public_body__kind",
+        "public_body__municipality__state",
+    ]
+    search_fields = ["public_official__name", "position__name", "public_body__name"]
+    autocomplete_fields = ["public_official", "public_body", "position"]
+    list_select_related = ["public_official", "position", "public_body__municipality"]
+
+    @admin.display(boolean=True, description="em exercício")
+    def current(self, appointment):
+        return appointment.is_current

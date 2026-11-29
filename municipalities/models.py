@@ -305,21 +305,9 @@ class Position(TimeStampedModel):
 
 
 class PublicOfficial(TimeStampedModel):
-    """A public official linked to a public body and holding a position."""
+    """A public official (a person), whose positions are recorded as appointments."""
 
     name = models.CharField("nome", max_length=150)
-    public_body = models.ForeignKey(
-        PublicBody,
-        verbose_name="órgão público",
-        on_delete=models.PROTECT,
-        related_name="public_officials",
-    )
-    position = models.ForeignKey(
-        Position,
-        verbose_name="cargo",
-        on_delete=models.PROTECT,
-        related_name="public_officials",
-    )
     email = models.EmailField("e-mail", blank=True)
     phone = models.CharField(
         "telefone",
@@ -328,11 +316,6 @@ class PublicOfficial(TimeStampedModel):
         validators=[phone_validator],
         help_text="Formato: (99) 99999-9999 ou (99) 9999-9999.",
     )
-    is_active = models.BooleanField(
-        "ativo",
-        default=True,
-        help_text="Desmarque quando o agente deixar o cargo.",
-    )
 
     class Meta:
         verbose_name = "agente público"
@@ -340,7 +323,7 @@ class PublicOfficial(TimeStampedModel):
         ordering = ["name"]
 
     def __str__(self):
-        return f"{self.name} - {self.position}"
+        return self.name
 
     def clean(self):
         super().clean()

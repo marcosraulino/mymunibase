@@ -1,7 +1,9 @@
+from datetime import date
+
 import pytest
 from django.core.exceptions import ValidationError
 
-from municipalities.models import Municipality, Position, PublicBody, PublicOfficial
+from municipalities.models import Appointment, Municipality, Position, PublicBody, PublicOfficial
 
 pytestmark = pytest.mark.django_db
 
@@ -157,27 +159,17 @@ class TestPosition:
 
 
 class TestPublicOfficial:
-    def test_is_active_by_default(self, public_official):
-        assert public_official.is_active is True
-
-    def test_rejects_invalid_phone(self, public_body, position):
-        official = PublicOfficial(
-            name="João Carlos Ferreira",
-            public_body=public_body,
-            position=position,
-            phone="19998765432",
-        )
+    def test_rejects_invalid_phone(self):
+        official = PublicOfficial(name="João Carlos Ferreira", phone="19998765432")
 
         with pytest.raises(ValidationError) as exc:
             official.full_clean()
 
         assert "phone" in exc.value.message_dict
 
-    def test_normalizes_email_to_lowercase(self, public_body, position):
+    def test_normalizes_email_to_lowercase(self):
         official = PublicOfficial(
             name="João Carlos Ferreira",
-            public_body=public_body,
-            position=position,
             email="Joao.Ferreira@Campinas.SP.gov.br",
         )
 
@@ -185,7 +177,73 @@ class TestPublicOfficial:
 
         assert official.email == "joao.ferreira@campinas.sp.gov.br"
 
-    def test_str_shows_name_and_position(self, public_official):
-        assert str(public_official) == (
-            "Maria Aparecida dos Santos - Secretário Municipal de Educação"
+    def test_str_shows_name(self, public_official):
+        assert str(public_official) == "Maria Aparecida dos Santos"
+
+
+class TestAppointment:
+    def test_is_current_while_end_date_is_empty(self, appointment):
+        assert appointment.is_current is True
+
+    def test_is_not_current_after_end_date(self, appointment):
+        appointment.end_date = date(2026, 6, 30)
+
+        assert appointment.is_current is False
+
+    def test_rejects_end_date_before_start_date(self, public_official, public_body, position):
+        appointment = Appointment(
+            public_official=public_official,
+            public_body=public_body,
+            position=position,
+            start_date=date(2025, 1, 1),
+            end_date=date(2024, 12, 31),
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            appointment.full_clean()
+
+        assert "A data de término não pode ser anterior à data de início." in exc.value.messages
+
+    def test_rejects_duplicate_current_appointment(self, appointment):
+        duplicate = Appointment(
+            public_official=appointment.public_official,
+            public_body=appointment.public_body,
+            position=appointment.position,
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            duplicate.full_clean()
+
+        assert "Este agente já ocupa este cargo neste órgão." in exc.value.messages
+
+    def test_allows_new_appointment_after_previous_one_ended(self, appointment):
+        appointment.end_date = date(2026, 6, 30)
+        appointment.save()
+
+        Appointment(
+            public_official=appointment.public_official,
+            public_body=appointment.public_body,
+            position=appointment.position,
+            start_date=date(2027, 1, 1),
+        ).full_clean()
+
+    def test_allows_same_person_in_two_positions(self, appointment, municipality):
+        health = PublicBody.objects.create(
+            municipality=municipality,
+            name="Secretaria Municipal de Saúde",
+            acronym="SEMSA",
+            kind=PublicBody.Kind.SECRETARIAT,
+        )
+        health_secretary = Position.objects.create(name="Secretário(a) Municipal de Saúde")
+
+        Appointment(
+            public_official=appointment.public_official,
+            public_body=health,
+            position=health_secretary,
+        ).full_clean()
+
+    def test_str_shows_official_position_and_body(self, appointment):
+        assert str(appointment) == (
+            "Maria Aparecida dos Santos - Secretário Municipal de Educação "
+            "(Secretaria Municipal de Educação (SEMED) - Campinas/SP)"
         )

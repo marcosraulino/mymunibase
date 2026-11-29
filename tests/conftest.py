@@ -1,7 +1,9 @@
+from datetime import date
+
 import pytest
 from rest_framework.test import APIClient
 
-from municipalities.models import Municipality, Position, PublicBody, PublicOfficial
+from municipalities.models import Appointment, Municipality, Position, PublicBody, PublicOfficial
 
 
 @pytest.fixture
@@ -25,13 +27,21 @@ def position(db):
 
 
 @pytest.fixture
-def public_official(public_body, position):
+def public_official(db):
     return PublicOfficial.objects.create(
         name="Maria Aparecida dos Santos",
-        public_body=public_body,
-        position=position,
         email="maria.santos@campinas.sp.gov.br",
         phone="(19) 99876-5432",
+    )
+
+
+@pytest.fixture
+def appointment(public_official, public_body, position):
+    return Appointment.objects.create(
+        public_official=public_official,
+        public_body=public_body,
+        position=position,
+        start_date=date(2025, 1, 1),
     )
 
 
