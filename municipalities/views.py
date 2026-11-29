@@ -2,8 +2,9 @@ from django.db.models import ProtectedError
 from rest_framework import status, viewsets
 from rest_framework.response import Response
 
-from .models import Municipality, Position, PublicBody, PublicOfficial
+from .models import Appointment, Municipality, Position, PublicBody, PublicOfficial
 from .serializers import (
+    AppointmentSerializer,
     MunicipalitySerializer,
     PositionSerializer,
     PublicBodySerializer,
@@ -44,6 +45,13 @@ class PositionViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
     serializer_class = PositionSerializer
 
 
-class PublicOfficialViewSet(viewsets.ModelViewSet):
-    queryset = PublicOfficial.objects.select_related("public_body", "position")
+class PublicOfficialViewSet(ProtectedDeleteMixin, viewsets.ModelViewSet):
+    queryset = PublicOfficial.objects.all()
     serializer_class = PublicOfficialSerializer
+
+
+class AppointmentViewSet(viewsets.ModelViewSet):
+    queryset = Appointment.objects.select_related(
+        "public_official", "public_body__municipality", "position"
+    )
+    serializer_class = AppointmentSerializer

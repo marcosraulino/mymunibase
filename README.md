@@ -89,22 +89,42 @@ The `.env` file is ignored by Git. Only `.env.example` is versioned.
 
 | Model            | Description                                                                 |
 | ---------------- | --------------------------------------------------------------------------- |
-| `Municipality`   | Client municipality: name, state (UF) and 7-digit IBGE code.                |
-| `PublicBody`     | Body of a municipality (city hall, secretariat, etc.) with optional acronym. |
+| `Municipality`   | Client municipality: name, 7-digit IBGE code and state (UF), filled from the IBGE code. |
+| `PublicBody`     | Body of a municipality (city hall, secretariat, etc.) with optional acronym, CNPJ, headquarters address and institutional contacts. |
 | `Position`       | Catalog of positions held by public officials.                              |
-| `PublicOfficial` | Official linked to a public body and a position, with contact details.      |
+| `PublicOfficial` | Person who holds or held public positions, with optional CPF, contact details and address. |
+| `Appointment`    | Position held by a public official in a public body, with optional dates.   |
 
 Business rules:
 
-- The IBGE code is unique and must have exactly 7 digits.
+- The IBGE code is unique, must have exactly 7 digits and its first two digits must identify a
+  state (for example, `35` for São Paulo). The state is filled automatically from the IBGE code
+  and cannot be typed.
 - A municipality name is unique within its state.
 - A public body acronym is optional. When provided, it must follow the usual Brazilian municipal
   pattern (2 to 15 uppercase letters, e.g. `SEMED`) and be unique within the municipality.
-- A public body name is unique within the municipality, and position names are unique.
+- A public body name is unique within the municipality and must not repeat the municipality
+  name, which is already linked to the record (use `Prefeitura Municipal`, not
+  `Prefeitura Municipal de Campinas`).
+- A public body CNPJ is optional, must be the body's own CNPJ and is unique. Both numeric and
+  alphanumeric CNPJs are accepted, and the check digits are validated.
+- The public body address refers to its headquarters. The city and the state come from the
+  municipality, so they are not repeated in the address.
+- Position names are unique.
+- A public official CPF is optional and unique, and its check digits are validated. CPF and
+  address are personal data (LGPD): fill them only when needed.
+- Names that differ only by case, accents or extra spaces are treated as duplicates. Extra spaces
+  are removed automatically.
+- E-mails are stored in lowercase.
 - Phones use the `(99) 99999-9999` or `(99) 9999-9999` format.
+- CNPJ, CPF and CEP can be typed with or without punctuation and are stored without it (CEP
+  with 8 digits).
+- An appointment without an end date is current. The end date cannot be before the start date,
+  and an official cannot hold the same current position in the same public body twice.
 - Records referenced by other records cannot be deleted.
 
-User-facing labels, help texts and validation messages are in Brazilian Portuguese.
+These rules are enforced both in the Django Admin and in the API. User-facing labels, help texts
+and validation messages are in Brazilian Portuguese.
 
 ## API
 
@@ -117,6 +137,7 @@ responses are paginated with 20 items per page (`?page=2`).
 | Public bodies    | `/api/public-bodies/`     | `city_hall`, `secretariat`, `city_council`, `autarchy`, `foundation`, `other` |
 | Positions        | `/api/positions/`         |                                            |
 | Public officials | `/api/public-officials/`  |                                            |
+| Appointments     | `/api/appointments/`      |                                            |
 
 Each resource supports:
 
@@ -134,12 +155,32 @@ Example:
 ```bash
 curl -u admin:your-password \
   -H "Content-Type: application/json" \
-  -d '{"name": "Campinas", "state": "SP", "ibge_code": "3509502"}' \
+  -d '{"name": "Campinas", "ibge_code": "3509502"}' \
   http://127.0.0.1:8000/api/municipalities/
 ```
 
 The browsable API is available in the browser after logging in at
 <http://127.0.0.1:8000/api-auth/login/>.
+
+## Upgrading from 1.x
+
+Version 2.0.0 fills the state of each municipality from its IBGE code and replaces the public
+body, the position and the active flag of public officials with the new `Appointment` model
+(`/api/appointments/`). To upgrade an existing database:
+
+1. Stop the server and back up `db.sqlite3`.
+2. Update the code and apply the migrations:
+
+   ```bash
+   uv sync
+   uv run python manage.py migrate
+   ```
+
+   The state of each municipality is recalculated from its IBGE code.
+
+> **Note:** existing public officials are not converted into appointments, because no public
+> officials were registered when version 2.0.0 was released. Officials registered in 1.x keep
+> their name, e-mail and phone, but lose their public body, position and active flag.
 
 ## Running tests
 
