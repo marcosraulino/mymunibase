@@ -89,22 +89,31 @@ The `.env` file is ignored by Git. Only `.env.example` is versioned.
 
 | Model            | Description                                                                 |
 | ---------------- | --------------------------------------------------------------------------- |
-| `Municipality`   | Client municipality: name, state (UF) and 7-digit IBGE code.                |
+| `Municipality`   | Client municipality: name, 7-digit IBGE code and state (UF), filled from the IBGE code. |
 | `PublicBody`     | Body of a municipality (city hall, secretariat, etc.) with optional acronym. |
 | `Position`       | Catalog of positions held by public officials.                              |
 | `PublicOfficial` | Official linked to a public body and a position, with contact details.      |
 
 Business rules:
 
-- The IBGE code is unique and must have exactly 7 digits.
+- The IBGE code is unique, must have exactly 7 digits and its first two digits must identify a
+  state (for example, `35` for São Paulo). The state is filled automatically from the IBGE code
+  and cannot be typed.
 - A municipality name is unique within its state.
 - A public body acronym is optional. When provided, it must follow the usual Brazilian municipal
   pattern (2 to 15 uppercase letters, e.g. `SEMED`) and be unique within the municipality.
-- A public body name is unique within the municipality, and position names are unique.
+- A public body name is unique within the municipality and must not repeat the municipality
+  name, which is already linked to the record (use `Prefeitura Municipal`, not
+  `Prefeitura Municipal de Campinas`).
+- Position names are unique.
+- Names that differ only by case, accents or extra spaces are treated as duplicates. Extra spaces
+  are removed automatically.
+- E-mails are stored in lowercase.
 - Phones use the `(99) 99999-9999` or `(99) 9999-9999` format.
 - Records referenced by other records cannot be deleted.
 
-User-facing labels, help texts and validation messages are in Brazilian Portuguese.
+These rules are enforced both in the Django Admin and in the API. User-facing labels, help texts
+and validation messages are in Brazilian Portuguese.
 
 ## API
 
@@ -134,7 +143,7 @@ Example:
 ```bash
 curl -u admin:your-password \
   -H "Content-Type: application/json" \
-  -d '{"name": "Campinas", "state": "SP", "ibge_code": "3509502"}' \
+  -d '{"name": "Campinas", "ibge_code": "3509502"}' \
   http://127.0.0.1:8000/api/municipalities/
 ```
 
