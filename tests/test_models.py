@@ -144,6 +144,85 @@ class TestPublicBody:
 
         assert "nome equivalente" in exc.value.message_dict["name"][0]
 
+    def test_stores_cnpj_without_punctuation(self, municipality):
+        public_body = PublicBody(
+            municipality=municipality,
+            name="Prefeitura Municipal",
+            kind=PublicBody.Kind.CITY_HALL,
+            cnpj="11.222.333/0001-81",
+        )
+
+        public_body.full_clean()
+
+        assert public_body.cnpj == "11222333000181"
+        assert public_body.formatted_cnpj == "11.222.333/0001-81"
+
+    def test_rejects_cnpj_with_wrong_check_digits(self, municipality):
+        public_body = PublicBody(
+            municipality=municipality,
+            name="Prefeitura Municipal",
+            kind=PublicBody.Kind.CITY_HALL,
+            cnpj="11.222.333/0001-82",
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            public_body.full_clean()
+
+        assert exc.value.message_dict["cnpj"] == [
+            "CNPJ inválido: os dígitos verificadores não conferem."
+        ]
+
+    def test_rejects_duplicate_cnpj(self, public_body):
+        public_body.cnpj = "11222333000181"
+        public_body.save()
+        other = PublicBody(
+            municipality=public_body.municipality,
+            name="Prefeitura Municipal",
+            kind=PublicBody.Kind.CITY_HALL,
+            cnpj="11.222.333/0001-81",
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            other.full_clean()
+
+        assert "Já existe um órgão com este CNPJ." in exc.value.messages
+
+    def test_stores_address_and_institutional_contacts(self, municipality):
+        public_body = PublicBody(
+            municipality=municipality,
+            name="Secretaria Municipal de Cultura",
+            kind=PublicBody.Kind.SECRETARIAT,
+            email="Cultura@Campinas.SP.gov.br",
+            phone="(19) 3232-1010",
+            street="Avenida  Anchieta",
+            number="200",
+            district="Centro",
+            postal_code="13015-904",
+        )
+
+        public_body.full_clean()
+
+        assert public_body.email == "cultura@campinas.sp.gov.br"
+        assert public_body.street == "Avenida Anchieta"
+        assert public_body.postal_code == "13015904"
+        assert public_body.formatted_postal_code == "13015-904"
+
+    @pytest.mark.parametrize(
+        ("field", "value"), [("phone", "1932321010"), ("postal_code", "1301-904")]
+    )
+    def test_rejects_invalid_institutional_phone_and_postal_code(self, municipality, field, value):
+        public_body = PublicBody(
+            municipality=municipality,
+            name="Secretaria Municipal de Cultura",
+            kind=PublicBody.Kind.SECRETARIAT,
+            **{field: value},
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            public_body.full_clean()
+
+        assert field in exc.value.message_dict
+
     def test_str_includes_acronym_when_present(self, public_body):
         assert str(public_body) == "Secretaria Municipal de Educação (SEMED) - Campinas/SP"
 

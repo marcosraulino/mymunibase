@@ -102,6 +102,56 @@ class TestPublicBodyEndpoints:
         assert response.status_code == 201
         assert response.data["acronym"] == ""
 
+    def test_creates_public_body_with_cnpj_address_and_contacts(self, api_client, municipality):
+        payload = {
+            "municipality": municipality.pk,
+            "name": "Prefeitura Municipal",
+            "kind": "city_hall",
+            "cnpj": "11.222.333/0001-81",
+            "email": "Gabinete@Campinas.SP.gov.br",
+            "phone": "(19) 2116-0555",
+            "street": "Avenida Anchieta",
+            "number": "200",
+            "district": "Centro",
+            "postal_code": "13015-904",
+        }
+
+        response = api_client.post("/api/public-bodies/", payload)
+
+        assert response.status_code == 201
+        assert response.data["cnpj"] == "11222333000181"
+        assert response.data["email"] == "gabinete@campinas.sp.gov.br"
+        assert response.data["postal_code"] == "13015904"
+
+    def test_rejects_invalid_cnpj(self, api_client, municipality):
+        payload = {
+            "municipality": municipality.pk,
+            "name": "Prefeitura Municipal",
+            "kind": "city_hall",
+            "cnpj": "11.222.333/0001-82",
+        }
+
+        response = api_client.post("/api/public-bodies/", payload)
+
+        assert response.status_code == 400
+        assert response.data["cnpj"] == ["CNPJ inválido: os dígitos verificadores não conferem."]
+
+    def test_rejects_duplicate_cnpj(self, api_client, public_body):
+        public_body.cnpj = "11222333000181"
+        public_body.save()
+        payload = {
+            "municipality": public_body.municipality_id,
+            "name": "Prefeitura Municipal",
+            "kind": "city_hall",
+            "cnpj": "11.222.333/0001-81",
+        }
+
+        response = api_client.post("/api/public-bodies/", payload)
+
+        assert response.status_code == 400
+        assert response.data["cnpj"] == ["Já existe um órgão com este CNPJ."]
+        assert PublicBody.objects.filter(cnpj="11222333000181").count() == 1
+
     def test_rejects_acronym_outside_municipal_pattern(self, api_client, municipality):
         payload = {
             "municipality": municipality.pk,

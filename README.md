@@ -90,7 +90,7 @@ The `.env` file is ignored by Git. Only `.env.example` is versioned.
 | Model            | Description                                                                 |
 | ---------------- | --------------------------------------------------------------------------- |
 | `Municipality`   | Client municipality: name, 7-digit IBGE code and state (UF), filled from the IBGE code. |
-| `PublicBody`     | Body of a municipality (city hall, secretariat, etc.) with optional acronym. |
+| `PublicBody`     | Body of a municipality (city hall, secretariat, etc.) with optional acronym, CNPJ, headquarters address and institutional contacts. |
 | `Position`       | Catalog of positions held by public officials.                              |
 | `PublicOfficial` | Person who holds or held public positions, with contact details.            |
 | `Appointment`    | Position held by a public official in a public body, with optional dates.   |
@@ -106,11 +106,17 @@ Business rules:
 - A public body name is unique within the municipality and must not repeat the municipality
   name, which is already linked to the record (use `Prefeitura Municipal`, not
   `Prefeitura Municipal de Campinas`).
+- A public body CNPJ is optional, must be the body's own CNPJ and is unique. Both numeric and
+  alphanumeric CNPJs are accepted, and the check digits are validated.
+- The public body address refers to its headquarters. The city and the state come from the
+  municipality, so they are not repeated in the address.
 - Position names are unique.
 - Names that differ only by case, accents or extra spaces are treated as duplicates. Extra spaces
   are removed automatically.
 - E-mails are stored in lowercase.
 - Phones use the `(99) 99999-9999` or `(99) 9999-9999` format.
+- CNPJ and CEP can be typed with or without punctuation and are stored without it (CEP with
+  8 digits).
 - An appointment without an end date is current. The end date cannot be before the start date,
   and an official cannot hold the same current position in the same public body twice.
 - Records referenced by other records cannot be deleted.
