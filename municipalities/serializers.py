@@ -43,9 +43,19 @@ class PublicBodySerializer(ModelValidationMixin, serializers.ModelSerializer):
             "name",
             "acronym",
             "kind",
+            "cnpj",
+            "email",
+            "phone",
+            "street",
+            "number",
+            "complement",
+            "district",
+            "postal_code",
             "created_at",
             "updated_at",
         ]
+        # CNPJ and CEP may be sent with punctuation; they are stored without it.
+        extra_kwargs = {"cnpj": {"max_length": 18}, "postal_code": {"max_length": 9}}
 
 
 class PositionSerializer(ModelValidationMixin, serializers.ModelSerializer):
