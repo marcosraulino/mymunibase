@@ -6,7 +6,7 @@ import unicodedata
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 ibge_code_validator = RegexValidator(
     regex=r"^\d{7}$",
@@ -346,3 +346,67 @@ class PublicOfficial(TimeStampedModel):
         super().clean()
         self.name = normalize_spaces(self.name)
         self.email = self.email.lower()
+
+
+class Appointment(TimeStampedModel):
+    """A public official holding a position in a public body during a period of time."""
+
+    public_official = models.ForeignKey(
+        PublicOfficial,
+        verbose_name="agente público",
+        on_delete=models.PROTECT,
+        related_name="appointments",
+    )
+    public_body = models.ForeignKey(
+        PublicBody,
+        verbose_name="órgão público",
+        on_delete=models.PROTECT,
+        related_name="appointments",
+    )
+    position = models.ForeignKey(
+        Position,
+        verbose_name="cargo",
+        on_delete=models.PROTECT,
+        related_name="appointments",
+    )
+    start_date = models.DateField(
+        "início",
+        null=True,
+        blank=True,
+        help_text="Opcional. Data em que o agente assumiu o cargo.",
+    )
+    end_date = models.DateField(
+        "término",
+        null=True,
+        blank=True,
+        help_text="Deixe em branco enquanto o agente estiver no cargo.",
+    )
+
+    class Meta:
+        verbose_name = "ocupação de cargo"
+        verbose_name_plural = "ocupações de cargo"
+        ordering = ["public_official__name", "-start_date"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(start_date__isnull=True)
+                    | Q(end_date__isnull=True)
+                    | Q(end_date__gte=F("start_date"))
+                ),
+                name="appointment_end_date_after_start_date",
+                violation_error_message="A data de término não pode ser anterior à data de início.",
+            ),
+            models.UniqueConstraint(
+                fields=["public_official", "public_body", "position"],
+                condition=Q(end_date__isnull=True),
+                name="unique_current_appointment",
+                violation_error_message="Este agente já ocupa este cargo neste órgão.",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.public_official.name} - {self.position} ({self.public_body})"
+
+    @property
+    def is_current(self):
+        return self.end_date is None
