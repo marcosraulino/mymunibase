@@ -6,11 +6,7 @@ from municipalities.models import Municipality, Position, PublicBody, PublicOffi
 
 @pytest.fixture
 def municipality(db):
-    return Municipality.objects.create(
-        name="Campinas",
-        state=Municipality.State.SP,
-        ibge_code="3509502",
-    )
+    return Municipality.objects.create(name="Campinas", ibge_code="3509502")
 
 
 @pytest.fixture

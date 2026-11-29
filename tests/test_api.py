@@ -30,23 +30,56 @@ class TestMunicipalityEndpoints:
         assert response.data["count"] == 1
         assert response.data["results"][0]["name"] == "Campinas"
 
-    def test_creates_municipality(self, api_client):
-        payload = {"name": "Ribeirão Preto", "state": "SP", "ibge_code": "3543402"}
+    def test_creates_municipality_with_state_from_ibge_code(self, api_client):
+        payload = {"name": "Ribeirão Preto", "ibge_code": "3543402"}
 
         response = api_client.post("/api/municipalities/", payload)
 
         assert response.status_code == 201
+        assert response.data["state"] == "SP"
         assert Municipality.objects.filter(ibge_code="3543402").exists()
 
-    def test_rejects_duplicate_name_in_same_state(self, api_client, municipality):
-        payload = {"name": "Campinas", "state": "SP", "ibge_code": "3509503"}
+    def test_ignores_state_sent_by_the_client(self, api_client):
+        payload = {"name": "Niterói", "state": "SP", "ibge_code": "3303302"}
+
+        response = api_client.post("/api/municipalities/", payload)
+
+        assert response.status_code == 201
+        assert response.data["state"] == "RJ"
+
+    def test_rejects_ibge_code_without_state_prefix(self, api_client):
+        payload = {"name": "Sumaré", "ibge_code": "9909902"}
 
         response = api_client.post("/api/municipalities/", payload)
 
         assert response.status_code == 400
-        assert response.data["non_field_errors"] == [
-            "Já existe um município com este nome nesta UF."
+        assert response.data["ibge_code"] == [
+            "Os dois primeiros dígitos do código IBGE não correspondem a nenhuma UF."
         ]
+
+    def test_rejects_duplicate_name_in_same_state(self, api_client, municipality):
+        payload = {"name": "Campinas", "ibge_code": "3509503"}
+
+        response = api_client.post("/api/municipalities/", payload)
+
+        assert response.status_code == 400
+        assert response.data["name"] == ["Já existe um município com este nome nesta UF."]
+
+    def test_rejects_name_differing_only_by_case(self, api_client, municipality):
+        payload = {"name": "CAMPINAS", "ibge_code": "3509503"}
+
+        response = api_client.post("/api/municipalities/", payload)
+
+        assert response.status_code == 400
+        assert "nome equivalente" in response.data["name"][0]
+
+    def test_removes_extra_spaces_from_name(self, api_client):
+        payload = {"name": "  Ribeirão   Preto ", "ibge_code": "3543402"}
+
+        response = api_client.post("/api/municipalities/", payload)
+
+        assert response.status_code == 201
+        assert response.data["name"] == "Ribeirão Preto"
 
     def test_returns_conflict_when_deleting_municipality_with_bodies(self, api_client, public_body):
         response = api_client.delete(f"/api/municipalities/{public_body.municipality_id}/")
@@ -59,7 +92,7 @@ class TestPublicBodyEndpoints:
     def test_creates_public_body_without_acronym(self, api_client, municipality):
         payload = {
             "municipality": municipality.pk,
-            "name": "Prefeitura Municipal de Campinas",
+            "name": "Prefeitura Municipal",
             "kind": "city_hall",
         }
 
@@ -99,6 +132,18 @@ class TestPublicBodyEndpoints:
             "Já existe um órgão com esta sigla neste município."
         ]
         assert PublicBody.objects.filter(acronym="SEMED").count() == 1
+
+    def test_rejects_municipality_name_in_body_name(self, api_client, municipality):
+        payload = {
+            "municipality": municipality.pk,
+            "name": "Câmara Municipal de Campinas",
+            "kind": "city_council",
+        }
+
+        response = api_client.post("/api/public-bodies/", payload)
+
+        assert response.status_code == 400
+        assert "Não repita o nome do município" in response.data["name"][0]
 
     def test_rejects_unknown_kind(self, api_client, municipality):
         payload = {

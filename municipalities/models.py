@@ -1,5 +1,9 @@
 """Domain models for client municipalities, public bodies and public officials."""
 
+import re
+import unicodedata
+
+from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
@@ -21,6 +25,72 @@ phone_validator = RegexValidator(
     regex=r"^\(\d{2}\) \d{4,5}-\d{4}$",
     message="Informe o telefone no formato (99) 99999-9999 ou (99) 9999-9999.",
 )
+
+# The first two digits of an IBGE municipality code identify its state.
+IBGE_STATE_PREFIXES = {
+    "11": "RO",
+    "12": "AC",
+    "13": "AM",
+    "14": "RR",
+    "15": "PA",
+    "16": "AP",
+    "17": "TO",
+    "21": "MA",
+    "22": "PI",
+    "23": "CE",
+    "24": "RN",
+    "25": "PB",
+    "26": "PE",
+    "27": "AL",
+    "28": "SE",
+    "29": "BA",
+    "31": "MG",
+    "32": "ES",
+    "33": "RJ",
+    "35": "SP",
+    "41": "PR",
+    "42": "SC",
+    "43": "RS",
+    "50": "MS",
+    "51": "MT",
+    "52": "GO",
+    "53": "DF",
+}
+
+
+def state_from_ibge_code(ibge_code):
+    """Return the state (UF) identified by the first two digits of an IBGE code, if any."""
+    return IBGE_STATE_PREFIXES.get((ibge_code or "")[:2])
+
+
+def normalize_spaces(value):
+    """Strip leading and trailing whitespace and collapse repeated spaces."""
+    return " ".join(value.split())
+
+
+def comparison_key(value):
+    """Return a version of the text that ignores case, accents and extra spaces."""
+    decomposed = unicodedata.normalize("NFKD", normalize_spaces(value).casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def validate_unique_name(queryset, instance, duplicate_message, equivalent_message):
+    """Reject a name already used in ``queryset``, ignoring case, accents and extra spaces."""
+    key = comparison_key(instance.name)
+    others = queryset.exclude(pk=instance.pk).values_list("name", flat=True)
+    existing = next((other for other in others if comparison_key(other) == key), None)
+    if existing is None:
+        return
+    if existing == instance.name:
+        raise ValidationError({"name": duplicate_message})
+    raise ValidationError(
+        {
+            "name": (
+                f"{equivalent_message}: “{existing}”. "
+                "A comparação ignora maiúsculas, acentos e espaços extras."
+            )
+        }
+    )
 
 
 class TimeStampedModel(models.Model):
@@ -66,7 +136,13 @@ class Municipality(TimeStampedModel):
         TO = "TO", "Tocantins"
 
     name = models.CharField("nome", max_length=100)
-    state = models.CharField("UF", max_length=2, choices=State.choices)
+    state = models.CharField(
+        "UF",
+        max_length=2,
+        choices=State.choices,
+        editable=False,
+        help_text="Preenchida automaticamente a partir do código IBGE.",
+    )
     ibge_code = models.CharField(
         "código IBGE",
         max_length=7,
@@ -90,6 +166,39 @@ class Municipality(TimeStampedModel):
 
     def __str__(self):
         return f"{self.name}/{self.state}"
+
+    def save(self, *args, **kwargs):
+        self.state = state_from_ibge_code(self.ibge_code) or self.state
+        super().save(*args, **kwargs)
+
+    def clean_fields(self, exclude=None):
+        # The state is filled from the IBGE code, so it is never validated as user input.
+        super().clean_fields(exclude={*(exclude or ()), "state"})
+
+    def clean(self):
+        super().clean()
+        self.name = normalize_spaces(self.name)
+        if not re.fullmatch(r"\d{7}", self.ibge_code or ""):
+            return
+
+        state = state_from_ibge_code(self.ibge_code)
+        if not state:
+            raise ValidationError(
+                {
+                    "ibge_code": (
+                        "Os dois primeiros dígitos do código IBGE não correspondem a nenhuma UF."
+                    )
+                }
+            )
+        self.state = state
+
+        if self.name:
+            validate_unique_name(
+                Municipality.objects.filter(state=self.state),
+                self,
+                "Já existe um município com este nome nesta UF.",
+                "Já existe um município com nome equivalente nesta UF",
+            )
 
 
 class PublicBody(TimeStampedModel):
@@ -141,6 +250,30 @@ class PublicBody(TimeStampedModel):
         label = f"{self.name} ({self.acronym})" if self.acronym else self.name
         return f"{label} - {self.municipality}"
 
+    def clean(self):
+        super().clean()
+        self.name = normalize_spaces(self.name)
+        if not self.name or not self.municipality_id:
+            return
+
+        municipality_name = re.escape(comparison_key(self.municipality.name))
+        if re.search(rf"\b{municipality_name}\b", comparison_key(self.name)):
+            raise ValidationError(
+                {
+                    "name": (
+                        "Não repita o nome do município no nome do órgão: o município já está "
+                        "vinculado ao cadastro (ex.: use “Prefeitura Municipal”)."
+                    )
+                }
+            )
+
+        validate_unique_name(
+            PublicBody.objects.filter(municipality_id=self.municipality_id),
+            self,
+            "Já existe um órgão com este nome neste município.",
+            "Já existe um órgão com nome equivalente neste município",
+        )
+
 
 class Position(TimeStampedModel):
     """A position (job title) that public officials can hold."""
@@ -159,6 +292,16 @@ class Position(TimeStampedModel):
 
     def __str__(self):
         return self.name
+
+    def clean(self):
+        super().clean()
+        self.name = normalize_spaces(self.name)
+        validate_unique_name(
+            Position.objects.all(),
+            self,
+            "Já existe um cargo com este nome.",
+            "Já existe um cargo com nome equivalente",
+        )
 
 
 class PublicOfficial(TimeStampedModel):
@@ -198,3 +341,8 @@ class PublicOfficial(TimeStampedModel):
 
     def __str__(self):
         return f"{self.name} - {self.position}"
+
+    def clean(self):
+        super().clean()
+        self.name = normalize_spaces(self.name)
+        self.email = self.email.lower()

@@ -9,6 +9,8 @@ admin.site.index_title = "Gestão de municípios clientes"
 
 @admin.register(Municipality)
 class MunicipalityAdmin(admin.ModelAdmin):
+    fields = ["name", "ibge_code", "state"]
+    readonly_fields = ["state"]
     list_display = ["name", "state", "ibge_code"]
     list_filter = ["state"]
     search_fields = ["name", "ibge_code"]
