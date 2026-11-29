@@ -67,7 +67,24 @@ class PositionSerializer(ModelValidationMixin, serializers.ModelSerializer):
 class PublicOfficialSerializer(ModelValidationMixin, serializers.ModelSerializer):
     class Meta:
         model = PublicOfficial
-        fields = ["id", "name", "email", "phone", "created_at", "updated_at"]
+        fields = [
+            "id",
+            "name",
+            "cpf",
+            "email",
+            "phone",
+            "street",
+            "number",
+            "complement",
+            "district",
+            "city",
+            "state",
+            "postal_code",
+            "created_at",
+            "updated_at",
+        ]
+        # CPF and CEP may be sent with punctuation; they are stored without it.
+        extra_kwargs = {"cpf": {"max_length": 14}, "postal_code": {"max_length": 9}}
 
 
 class AppointmentSerializer(ModelValidationMixin, serializers.ModelSerializer):

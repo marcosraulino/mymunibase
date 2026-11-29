@@ -6,7 +6,7 @@ from .documents import normalize_code
 
 
 class NormalizedCodeField(models.CharField):
-    """Store official codes (such as CNPJ and CEP) without punctuation.
+    """Store official codes (such as CNPJ, CPF and CEP) without punctuation.
 
     Values can be typed with dots, dashes, slashes or spaces (up to ``input_max_length``
     characters) and are stored with letters and digits only, in uppercase.

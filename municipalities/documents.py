@@ -1,4 +1,4 @@
-"""Normalization, validation and formatting of Brazilian document numbers (CNPJ and CEP)."""
+"""Normalization, validation and formatting of Brazilian document numbers (CNPJ, CPF and CEP)."""
 
 import re
 
@@ -35,6 +35,24 @@ def validate_cnpj(value):
         raise ValidationError("CNPJ inválido: os dígitos verificadores não conferem.")
 
 
+def validate_cpf(value):
+    """Validate a CPF using its two check digits."""
+    cpf = normalize_code(value)
+    if not re.fullmatch(r"\d{11}", cpf):
+        raise ValidationError("Informe o CPF com 11 dígitos (ex.: 000.000.000-00).")
+
+    digits = [int(char) for char in cpf]
+    checks = []
+    for position in (9, 10):
+        weights = range(position + 1, 1, -1)
+        total = sum(
+            digit * weight for digit, weight in zip(digits[:position], weights, strict=True)
+        )
+        checks.append(total * 10 % 11 % 10)
+    if len(set(cpf)) == 1 or digits[9:] != checks:
+        raise ValidationError("CPF inválido: os dígitos verificadores não conferem.")
+
+
 def validate_postal_code(value):
     """Validate a CEP with 8 digits."""
     if not re.fullmatch(r"\d{8}", normalize_code(value)):
@@ -46,6 +64,13 @@ def format_cnpj(value):
     if len(value) != 14:
         return value
     return f"{value[:2]}.{value[2:5]}.{value[5:8]}/{value[8:12]}-{value[12:]}"
+
+
+def format_cpf(value):
+    """Return the CPF in the 000.000.000-00 format."""
+    if len(value) != 11:
+        return value
+    return f"{value[:3]}.{value[3:6]}.{value[6:9]}-{value[9:]}"
 
 
 def format_postal_code(value):

@@ -3,9 +3,11 @@ from django.core.exceptions import ValidationError
 
 from municipalities.documents import (
     format_cnpj,
+    format_cpf,
     format_postal_code,
     normalize_code,
     validate_cnpj,
+    validate_cpf,
     validate_postal_code,
 )
 
@@ -36,6 +38,26 @@ def test_rejects_invalid_cnpj(cnpj, message):
     assert exc.value.messages == [message]
 
 
+@pytest.mark.parametrize("cpf", ["529.982.247-25", "52998224725"])
+def test_accepts_valid_cpf(cpf):
+    validate_cpf(cpf)
+
+
+@pytest.mark.parametrize(
+    ("cpf", "message"),
+    [
+        ("529.982.247-24", "CPF inválido: os dígitos verificadores não conferem."),
+        ("111.111.111-11", "CPF inválido: os dígitos verificadores não conferem."),
+        ("529.982.247", "Informe o CPF com 11 dígitos (ex.: 000.000.000-00)."),
+    ],
+)
+def test_rejects_invalid_cpf(cpf, message):
+    with pytest.raises(ValidationError) as exc:
+        validate_cpf(cpf)
+
+    assert exc.value.messages == [message]
+
+
 @pytest.mark.parametrize("postal_code", ["13015-904", "13015904"])
 def test_accepts_valid_postal_code(postal_code):
     validate_postal_code(postal_code)
@@ -50,4 +72,5 @@ def test_rejects_invalid_postal_code():
 
 def test_formats_document_numbers():
     assert format_cnpj("11222333000181") == "11.222.333/0001-81"
+    assert format_cpf("52998224725") == "529.982.247-25"
     assert format_postal_code("13015904") == "13015-904"

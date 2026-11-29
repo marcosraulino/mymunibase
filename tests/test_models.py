@@ -256,6 +256,55 @@ class TestPublicOfficial:
 
         assert official.email == "joao.ferreira@campinas.sp.gov.br"
 
+    def test_cpf_is_optional(self):
+        PublicOfficial(name="João Carlos Ferreira").full_clean()
+
+    def test_stores_cpf_without_punctuation(self):
+        official = PublicOfficial(name="João Carlos Ferreira", cpf="529.982.247-25")
+
+        official.full_clean()
+
+        assert official.cpf == "52998224725"
+        assert official.formatted_cpf == "529.982.247-25"
+
+    def test_rejects_cpf_with_wrong_check_digits(self):
+        official = PublicOfficial(name="João Carlos Ferreira", cpf="529.982.247-24")
+
+        with pytest.raises(ValidationError) as exc:
+            official.full_clean()
+
+        assert exc.value.message_dict["cpf"] == [
+            "CPF inválido: os dígitos verificadores não conferem."
+        ]
+
+    def test_rejects_duplicate_cpf(self, public_official):
+        public_official.cpf = "52998224725"
+        public_official.save()
+        other = PublicOfficial(name="Maria A. dos Santos", cpf="529.982.247-25")
+
+        with pytest.raises(ValidationError) as exc:
+            other.full_clean()
+
+        assert "Já existe um agente público com este CPF." in exc.value.messages
+
+    def test_stores_personal_address(self):
+        official = PublicOfficial(
+            name="João Carlos Ferreira",
+            street="Rua  Barão de Jaguara",
+            number="1000",
+            complement="Apto 12",
+            district="Centro",
+            city="  Valinhos ",
+            state=Municipality.State.SP,
+            postal_code="13270-000",
+        )
+
+        official.full_clean()
+
+        assert official.street == "Rua Barão de Jaguara"
+        assert official.city == "Valinhos"
+        assert official.postal_code == "13270000"
+
     def test_str_shows_name(self, public_official):
         assert str(public_official) == "Maria Aparecida dos Santos"
 
