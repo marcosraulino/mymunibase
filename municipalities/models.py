@@ -8,7 +8,14 @@ from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import F, Q
 
-from .documents import format_cnpj, format_postal_code, validate_cnpj, validate_postal_code
+from .documents import (
+    format_cnpj,
+    format_cpf,
+    format_postal_code,
+    validate_cnpj,
+    validate_cpf,
+    validate_postal_code,
+)
 from .fields import NormalizedCodeField
 
 ibge_code_validator = RegexValidator(
@@ -378,10 +385,23 @@ class Position(TimeStampedModel):
         )
 
 
-class PublicOfficial(TimeStampedModel):
-    """A public official (a person), whose positions are recorded as appointments."""
+class PublicOfficial(TimeStampedModel, Address):
+    """A public official (a person), whose positions are recorded as appointments.
+
+    CPF and address are personal data (LGPD): they are optional and should only be filled when
+    needed for the documents prepared for the official.
+    """
 
     name = models.CharField("nome", max_length=150)
+    cpf = NormalizedCodeField(
+        "CPF",
+        max_length=11,
+        input_max_length=14,
+        blank=True,
+        validators=[validate_cpf],
+        error_messages={"unique": "Já existe um agente público com este CPF."},
+        help_text="Opcional. Pode ser digitado com ou sem pontuação.",
+    )
     email = models.EmailField("e-mail", blank=True)
     phone = models.CharField(
         "telefone",
@@ -390,19 +410,34 @@ class PublicOfficial(TimeStampedModel):
         validators=[phone_validator],
         help_text="Formato: (99) 99999-9999 ou (99) 9999-9999.",
     )
+    city = models.CharField("cidade", max_length=100, blank=True)
+    state = models.CharField("UF", max_length=2, choices=Municipality.State.choices, blank=True)
 
     class Meta:
         verbose_name = "agente público"
         verbose_name_plural = "agentes públicos"
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cpf"],
+                condition=~Q(cpf=""),
+                name="unique_public_official_cpf",
+                violation_error_message="Já existe um agente público com este CPF.",
+            ),
+        ]
 
     def __str__(self):
         return self.name
+
+    @property
+    def formatted_cpf(self):
+        return format_cpf(self.cpf)
 
     def clean(self):
         super().clean()
         self.name = normalize_spaces(self.name)
         self.email = self.email.lower()
+        self.city = normalize_spaces(self.city)
 
 
 class Appointment(TimeStampedModel):

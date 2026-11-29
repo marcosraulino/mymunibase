@@ -52,8 +52,26 @@ class AppointmentInline(admin.TabularInline):
 
 @admin.register(PublicOfficial)
 class PublicOfficialAdmin(admin.ModelAdmin):
+    fieldsets = [
+        (None, {"fields": ["name", "cpf"]}),
+        ("Contato", {"fields": ["email", "phone"]}),
+        (
+            "Endereço",
+            {
+                "fields": [
+                    "street",
+                    "number",
+                    "complement",
+                    "district",
+                    "city",
+                    "state",
+                    "postal_code",
+                ]
+            },
+        ),
+    ]
     list_display = ["name", "email", "phone"]
-    search_fields = ["name", "email"]
+    search_fields = ["name", "email", "cpf"]
     inlines = [AppointmentInline]
 
 
