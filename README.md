@@ -92,7 +92,8 @@ The `.env` file is ignored by Git. Only `.env.example` is versioned.
 | `Municipality`   | Client municipality: name, 7-digit IBGE code and state (UF), filled from the IBGE code. |
 | `PublicBody`     | Body of a municipality (city hall, secretariat, etc.) with optional acronym. |
 | `Position`       | Catalog of positions held by public officials.                              |
-| `PublicOfficial` | Official linked to a public body and a position, with contact details.      |
+| `PublicOfficial` | Person who holds or held public positions, with contact details.            |
+| `Appointment`    | Position held by a public official in a public body, with optional dates.   |
 
 Business rules:
 
@@ -110,6 +111,8 @@ Business rules:
   are removed automatically.
 - E-mails are stored in lowercase.
 - Phones use the `(99) 99999-9999` or `(99) 9999-9999` format.
+- An appointment without an end date is current. The end date cannot be before the start date,
+  and an official cannot hold the same current position in the same public body twice.
 - Records referenced by other records cannot be deleted.
 
 These rules are enforced both in the Django Admin and in the API. User-facing labels, help texts
@@ -126,6 +129,7 @@ responses are paginated with 20 items per page (`?page=2`).
 | Public bodies    | `/api/public-bodies/`     | `city_hall`, `secretariat`, `city_council`, `autarchy`, `foundation`, `other` |
 | Positions        | `/api/positions/`         |                                            |
 | Public officials | `/api/public-officials/`  |                                            |
+| Appointments     | `/api/appointments/`      |                                            |
 
 Each resource supports:
 
@@ -149,6 +153,26 @@ curl -u admin:your-password \
 
 The browsable API is available in the browser after logging in at
 <http://127.0.0.1:8000/api-auth/login/>.
+
+## Upgrading from 1.x
+
+Version 2.0.0 fills the state of each municipality from its IBGE code and replaces the public
+body, the position and the active flag of public officials with the new `Appointment` model
+(`/api/appointments/`). To upgrade an existing database:
+
+1. Stop the server and back up `db.sqlite3`.
+2. Update the code and apply the migrations:
+
+   ```bash
+   uv sync
+   uv run python manage.py migrate
+   ```
+
+   The state of each municipality is recalculated from its IBGE code.
+
+> **Note:** existing public officials are not converted into appointments, because no public
+> officials were registered when version 2.0.0 was released. Officials registered in 1.x keep
+> their name, e-mail and phone, but lose their public body, position and active flag.
 
 ## Running tests
 
