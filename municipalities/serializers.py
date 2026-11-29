@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework.settings import api_settings
 
-from .models import Municipality, Position, PublicBody, PublicOfficial
+from .models import Appointment, Municipality, Position, PublicBody, PublicOfficial
 
 
 class ModelValidationMixin:
@@ -57,14 +57,22 @@ class PositionSerializer(ModelValidationMixin, serializers.ModelSerializer):
 class PublicOfficialSerializer(ModelValidationMixin, serializers.ModelSerializer):
     class Meta:
         model = PublicOfficial
+        fields = ["id", "name", "email", "phone", "created_at", "updated_at"]
+
+
+class AppointmentSerializer(ModelValidationMixin, serializers.ModelSerializer):
+    is_current = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = Appointment
         fields = [
             "id",
-            "name",
+            "public_official",
             "public_body",
             "position",
-            "email",
-            "phone",
-            "is_active",
+            "start_date",
+            "end_date",
+            "is_current",
             "created_at",
             "updated_at",
         ]

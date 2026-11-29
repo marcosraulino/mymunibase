@@ -1,7 +1,7 @@
 import pytest
 from rest_framework.test import APIClient
 
-from municipalities.models import Municipality, PublicBody
+from municipalities.models import Appointment, Municipality, PublicBody, PublicOfficial
 
 pytestmark = pytest.mark.django_db
 
@@ -14,6 +14,7 @@ class TestAuthentication:
             "/api/public-bodies/",
             "/api/positions/",
             "/api/public-officials/",
+            "/api/appointments/",
         ],
     )
     def test_anonymous_requests_are_rejected(self, url):
@@ -167,30 +168,80 @@ class TestPositionEndpoints:
 
 
 class TestPublicOfficialEndpoints:
-    def test_creates_public_official(self, api_client, public_body, position):
+    def test_creates_public_official(self, api_client):
         payload = {
             "name": "José Roberto Almeida",
-            "public_body": public_body.pk,
-            "position": position.pk,
-            "email": "jose.almeida@campinas.sp.gov.br",
+            "email": "Jose.Almeida@Campinas.SP.gov.br",
             "phone": "(19) 3234-5678",
         }
 
         response = api_client.post("/api/public-officials/", payload)
 
         assert response.status_code == 201
-        assert response.data["is_active"] is True
+        assert response.data["email"] == "jose.almeida@campinas.sp.gov.br"
 
-    def test_deactivates_public_official(self, api_client, public_official):
+    def test_deletes_public_official_without_appointments(self, api_client, public_official):
+        response = api_client.delete(f"/api/public-officials/{public_official.pk}/")
+
+        assert response.status_code == 204
+
+    def test_returns_conflict_when_deleting_official_with_appointments(
+        self, api_client, appointment
+    ):
+        official_id = appointment.public_official_id
+
+        response = api_client.delete(f"/api/public-officials/{official_id}/")
+
+        assert response.status_code == 409
+        assert PublicOfficial.objects.filter(pk=official_id).exists()
+
+
+class TestAppointmentEndpoints:
+    def test_creates_appointment(self, api_client, public_official, public_body, position):
+        payload = {
+            "public_official": public_official.pk,
+            "public_body": public_body.pk,
+            "position": position.pk,
+            "start_date": "2025-01-01",
+        }
+
+        response = api_client.post("/api/appointments/", payload)
+
+        assert response.status_code == 201
+        assert response.data["is_current"] is True
+
+    def test_ends_appointment(self, api_client, appointment):
         response = api_client.patch(
-            f"/api/public-officials/{public_official.pk}/", {"is_active": False}
+            f"/api/appointments/{appointment.pk}/", {"end_date": "2026-06-30"}
         )
 
         assert response.status_code == 200
-        public_official.refresh_from_db()
-        assert public_official.is_active is False
+        assert response.data["is_current"] is False
 
-    def test_deletes_public_official(self, api_client, public_official):
-        response = api_client.delete(f"/api/public-officials/{public_official.pk}/")
+    def test_rejects_end_date_before_start_date(self, api_client, appointment):
+        response = api_client.patch(
+            f"/api/appointments/{appointment.pk}/", {"end_date": "2024-12-31"}
+        )
+
+        assert response.status_code == 400
+        assert response.data["non_field_errors"] == [
+            "A data de término não pode ser anterior à data de início."
+        ]
+
+    def test_rejects_duplicate_current_appointment(self, api_client, appointment):
+        payload = {
+            "public_official": appointment.public_official_id,
+            "public_body": appointment.public_body_id,
+            "position": appointment.position_id,
+        }
+
+        response = api_client.post("/api/appointments/", payload)
+
+        assert response.status_code == 400
+        assert response.data["non_field_errors"] == ["Este agente já ocupa este cargo neste órgão."]
+        assert Appointment.objects.count() == 1
+
+    def test_deletes_appointment(self, api_client, appointment):
+        response = api_client.delete(f"/api/appointments/{appointment.pk}/")
 
         assert response.status_code == 204
