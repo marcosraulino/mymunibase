@@ -32,7 +32,7 @@ No global Python installation is needed: uv downloads and uses the version pinne
 1. Clone the repository and enter the project folder:
 
    ```bash
-   git clone https://github.com/raulin0/mymunibase.git
+   git clone https://github.com/marcosraulino/mymunibase.git
    cd mymunibase
    ```
 
