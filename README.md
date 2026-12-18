@@ -8,7 +8,7 @@ including their public bodies and the public officials relevant to each provider
 
 ## Project status
 
-Stable. See the [releases page](https://github.com/raulin0/mymunibase/releases)
+Stable. See the [releases page](https://github.com/marcosraulino/mymunibase/releases)
 for the changelog.
 
 ## Tech stack
